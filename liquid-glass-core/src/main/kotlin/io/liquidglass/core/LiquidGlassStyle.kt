@@ -1,6 +1,5 @@
 package io.liquidglass.core
 
-import android.graphics.Color
 import androidx.annotation.ColorInt
 import androidx.annotation.FloatRange
 
@@ -66,7 +65,7 @@ data class LiquidGlassStyle(
 
     /** ARGB tint color blended softly across the glass body (alpha controls tint strength). */
     @ColorInt
-    val tintColor: Int = Color.argb(46, 255, 255, 255),
+    val tintColor: Int = packArgb(46, 255, 255, 255),
 
     /** Saturation boost applied to the refracted backdrop (1.0 = neutral, 1.45 = Apple vibrancy). */
     val vibrancy: Float = 1.42f,
@@ -113,7 +112,7 @@ data class LiquidGlassStyle(
             bevelWidthDp = 16f,
             refractionAmountDp = 18f,
             blurRadiusDp = 14f,
-            tintColor = Color.argb(115, 248, 249, 252),
+            tintColor = packArgb(115, 248, 249, 252),
             vibrancy = 1.38f,
             brightness = 0.04f,
             contrast = 1.03f,
@@ -132,7 +131,7 @@ data class LiquidGlassStyle(
             bevelWidthDp = 15f,
             refractionAmountDp = 22f,
             blurRadiusDp = 14f,
-            tintColor = Color.argb(72, 28, 30, 36),
+            tintColor = packArgb(72, 28, 30, 36),
             vibrancy = 1.48f,
             brightness = 0.02f,
             contrast = 1.08f,
@@ -155,7 +154,7 @@ data class LiquidGlassStyle(
             bevelWidthDp = 14f,
             refractionAmountDp = 28f,
             blurRadiusDp = 1.5f,
-            tintColor = Color.argb(24, 255, 255, 255),
+            tintColor = packArgb(24, 255, 255, 255),
             vibrancy = 1.18f,
             brightness = 0.03f,
             contrast = 1.05f,
@@ -190,11 +189,11 @@ data class LiquidGlassStyle(
             isDark: Boolean = false,
         ): LiquidGlassStyle = (if (isDark) RegularDark else Regular).copy(
             blurRadiusDp = 10f,
-            tintColor = Color.argb(
+            tintColor = packArgb(
                 (tintStrength.coerceIn(0f, 1f) * 255f).toInt(),
-                Color.red(color),
-                Color.green(color),
-                Color.blue(color),
+                (color shr 16) and 0xFF,
+                (color shr 8) and 0xFF,
+                color and 0xFF,
             ),
             specularIntensity = 1.15f,
             chromaticAberration = 0.14f,
@@ -218,9 +217,9 @@ data class LiquidGlassStyle(
         }
         // High-opacity accessible backing preserving rim geometry and contrast
         val solidColor = if (effectiveDark) {
-            Color.argb(232, 30, 32, 38)
+            packArgb(232, 30, 32, 38)
         } else {
-            Color.argb(236, 245, 246, 250)
+            packArgb(236, 245, 246, 250)
         }
         return copy(
             blurRadiusDp = 0f,
@@ -232,3 +231,6 @@ data class LiquidGlassStyle(
         )
     }
 }
+
+private fun packArgb(alpha: Int, red: Int, green: Int, blue: Int): Int =
+    (alpha shl 24) or (red shl 16) or (green shl 8) or blue

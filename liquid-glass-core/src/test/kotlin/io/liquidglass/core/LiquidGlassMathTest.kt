@@ -69,7 +69,7 @@ class LiquidGlassMathTest {
         assertEquals(0f, adapted.blurRadiusDp, 0.001f)
         assertEquals(0f, adapted.refractionAmountDp, 0.001f)
         assertEquals(0f, adapted.chromaticAberration, 0.001f)
-        assertTrue(Color.alpha(adapted.tintColor) > 200)
+        assertTrue((adapted.tintColor ushr 24) > 200)
     }
 
     @Test
