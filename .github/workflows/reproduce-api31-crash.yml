@@ -1,0 +1,67 @@
+name: Reproduce Android 12 Startup Crash
+
+on:
+  workflow_dispatch:
+
+jobs:
+  reproduce-crash:
+    name: Reproduce Crash (API ${{ matrix.api-level }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [31]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Download existing APK artifact from run 50366463560
+        uses: actions/download-artifact@v4
+        with:
+          name: liquid-glass-demo.apk
+          path: repro-apk
+          github-token: ${{ github.token }}
+          run-id: 50366463560
+
+      - name: Launch API ${{ matrix.api-level }} emulator and capture crash logcat
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set +e
+            ls -lh repro-apk/
+            adb logcat -c
+            adb install -r repro-apk/liquid-glass-demo.apk
+            adb shell am start -W -n io.liquidglass.sample/.MainActivity
+            sleep 6
+            PID=$(adb shell pidof io.liquidglass.sample | tr -d '\r')
+            echo "APP_PID=${PID:-DEAD}"
+            adb logcat -d -v threadtime > repro-logcat-api${{ matrix.api-level }}.txt
+            adb logcat -d -b crash -v threadtime > repro-crash-api${{ matrix.api-level }}.txt
+            echo "=== CRASH BUFFER ==="
+            cat repro-crash-api${{ matrix.api-level }}.txt
+            echo "=== FATAL / EXCEPTIONS IN LOGCAT ==="
+            grep -n -E "FATAL EXCEPTION|AndroidRuntime|VerifyError|NoClassDefFoundError|NoSuchMethodError|RuntimeShader|ClassNotFoundException|ExceptionInInitializerError|UnsatisfiedLinkError" repro-logcat-api${{ matrix.api-level }}.txt | head -n 120
+
+      - name: Upload reproduction logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repro-crash-logs-api${{ matrix.api-level }}
+          path: |
+            repro-logcat-api${{ matrix.api-level }}.txt
+            repro-crash-api${{ matrix.api-level }}.txt
+          if-no-files-found: warn
