@@ -1,0 +1,133 @@
+name: Build Android Liquid Glass
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build APK, AARs & Run Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
+      - name: Install Android SDK platforms and build tools
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+          yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Set up Gradle 8.10.2 with caching
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+          cache-read-only: false
+
+      - name: Ensure Gradle wrapper and permissions
+        run: |
+          set -euo pipefail
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "gradle-wrapper.jar is missing; generating complete Gradle 8.10.2 wrapper..."
+            gradle wrapper --gradle-version 8.10.2 --distribution-type bin
+          fi
+          chmod +x gradlew
+          ls -la gradlew gradle/wrapper/
+
+      - name: Prepare log and artifact directories
+        run: |
+          mkdir -p build-logs build-artifacts
+
+      - name: Check Gradle dependencies and tasks
+        run: |
+          set -euo pipefail
+          ./gradlew --version 2>&1 | tee build-logs/gradle-version.log
+
+      - name: Build sample APK, library AARs, and run unit tests
+        run: |
+          set -o pipefail
+          ./gradlew --stacktrace --no-daemon \
+            :sample-app:assembleDebug \
+            :liquid-glass-core:assembleRelease \
+            :liquid-glass-compose:assembleRelease \
+            :liquid-glass-views:assembleRelease \
+            :liquid-glass-core:testDebugUnitTest \
+            :liquid-glass-compose:testDebugUnitTest \
+            :liquid-glass-views:testDebugUnitTest \
+            :sample-app:testDebugUnitTest \
+            2>&1 | tee build-logs/gradle-build.log
+
+      - name: Stage APK and AAR artifacts
+        run: |
+          set -euo pipefail
+          cp sample-app/build/outputs/apk/debug/sample-app-debug.apk build-artifacts/liquid-glass-demo.apk
+          cp liquid-glass-core/build/outputs/aar/liquid-glass-core-release.aar build-artifacts/liquid-glass-core.aar
+          cp liquid-glass-compose/build/outputs/aar/liquid-glass-compose-release.aar build-artifacts/liquid-glass-compose.aar
+          cp liquid-glass-views/build/outputs/aar/liquid-glass-views-release.aar build-artifacts/liquid-glass-views.aar
+          ls -lh build-artifacts/
+          file build-artifacts/liquid-glass-demo.apk
+          unzip -l build-artifacts/liquid-glass-demo.apk | head -n 40 > build-logs/apk-contents.txt
+
+      - name: Upload liquid-glass-demo.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: liquid-glass-demo.apk
+          path: build-artifacts/liquid-glass-demo.apk
+          if-no-files-found: error
+
+      - name: Upload liquid-glass-core.aar
+        uses: actions/upload-artifact@v4
+        with:
+          name: liquid-glass-core.aar
+          path: build-artifacts/liquid-glass-core.aar
+          if-no-files-found: error
+
+      - name: Upload liquid-glass-compose.aar
+        uses: actions/upload-artifact@v4
+        with:
+          name: liquid-glass-compose.aar
+          path: build-artifacts/liquid-glass-compose.aar
+          if-no-files-found: error
+
+      - name: Upload liquid-glass-views.aar
+        uses: actions/upload-artifact@v4
+        with:
+          name: liquid-glass-views.aar
+          path: build-artifacts/liquid-glass-views.aar
+          if-no-files-found: error
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            **/build/reports/tests/**
+            **/build/test-results/**/*.xml
+          if-no-files-found: warn
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build-logs/**
+            **/build/outputs/logs/**
+          if-no-files-found: warn

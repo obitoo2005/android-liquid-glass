@@ -1,0 +1,126 @@
+// Apple iOS 26 Liquid Glass — Organic Merged Group Shader (AGSL, Android 13+ / API 33+)
+// Single canonical coordinate system: PADDED LOCAL GROUP SPACE
+//   - Group backdrop is recorded with margin uPadding around the group bounds.
+//   - Supports fast analytical smooth-minimum (smin) for up to 8 primitives OR
+//     arbitrary merged shape count via pre-rasterized EDT sdfTexture (uUseSdfTexture == 1.0).
+
+uniform shader backdrop;
+uniform shader sdfTexture;
+
+uniform float2 uGroupSize;
+uniform float uPadding;
+uniform float uUseSdfTexture;
+uniform float uSdfRange;
+uniform int uShapeCount;
+uniform float uMergeRadius;
+uniform float uBevelWidth;
+uniform float uRefractionAmount;
+uniform float uChromaticAberration;
+uniform float uSpecularIntensity;
+uniform float2 uLightDir;
+uniform float4 uTintColor;
+uniform float uVibrancy;
+uniform float uDarkMode;
+
+uniform float4 uShapes0;
+uniform float4 uShapes1;
+uniform float4 uShapes2;
+uniform float4 uShapes3;
+uniform float4 uShapes4;
+uniform float4 uShapes5;
+uniform float4 uShapes6;
+uniform float4 uShapes7;
+
+uniform float4 uRadiiA;
+uniform float4 uRadiiB;
+
+float2 safeNormalize(float2 v) {
+    float len = length(v);
+    return (len > 0.001) ? (v / len) : float2(0.0, -1.0);
+}
+
+float sdBoxRounded(float2 p, float2 halfSize, float r) {
+    float cr = min(r, min(halfSize.x, halfSize.y));
+    float2 q = abs(p) - halfSize + float2(cr);
+    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - cr;
+}
+
+float smin(float a, float b, float k) {
+    if (k <= 0.001) return min(a, b);
+    float h = max(k - abs(a - b), 0.0) / k;
+    return min(a, b) - h * h * k * 0.25;
+}
+
+float evalGroupSdf(float2 p) {
+    float d = 1e6;
+    if (uShapeCount > 0) d = sdBoxRounded(p - uShapes0.xy, uShapes0.zw, uRadiiA.x);
+    if (uShapeCount > 1) d = smin(d, sdBoxRounded(p - uShapes1.xy, uShapes1.zw, uRadiiA.y), uMergeRadius);
+    if (uShapeCount > 2) d = smin(d, sdBoxRounded(p - uShapes2.xy, uShapes2.zw, uRadiiA.z), uMergeRadius);
+    if (uShapeCount > 3) d = smin(d, sdBoxRounded(p - uShapes3.xy, uShapes3.zw, uRadiiA.w), uMergeRadius);
+    if (uShapeCount > 4) d = smin(d, sdBoxRounded(p - uShapes4.xy, uShapes4.zw, uRadiiB.x), uMergeRadius);
+    if (uShapeCount > 5) d = smin(d, sdBoxRounded(p - uShapes5.xy, uShapes5.zw, uRadiiB.y), uMergeRadius);
+    if (uShapeCount > 6) d = smin(d, sdBoxRounded(p - uShapes6.xy, uShapes6.zw, uRadiiB.z), uMergeRadius);
+    if (uShapeCount > 7) d = smin(d, sdBoxRounded(p - uShapes7.xy, uShapes7.zw, uRadiiB.w), uMergeRadius);
+    return d;
+}
+
+float2 evalGroupNormal(float2 p) {
+    float e = 1.0;
+    float dx = evalGroupSdf(p + float2(e, 0.0)) - evalGroupSdf(p - float2(e, 0.0));
+    float dy = evalGroupSdf(p + float2(0.0, e)) - evalGroupSdf(p - float2(0.0, e));
+    return safeNormalize(float2(dx, dy));
+}
+
+half4 main(float2 fragCoord) {
+    float2 localCoord = fragCoord - float2(uPadding);
+    float d;
+    float2 normal;
+
+    if (uUseSdfTexture > 0.5) {
+        float2 texCoord = clamp(localCoord, float2(0.5), uGroupSize - float2(0.5));
+        float4 enc = float4(sdfTexture.eval(texCoord));
+        d = (enc.r - 0.5) * (2.0 * uSdfRange);
+        normal = safeNormalize(float2(enc.g * 2.0 - 1.0, enc.b * 2.0 - 1.0));
+    } else {
+        d = evalGroupSdf(localCoord);
+        normal = evalGroupNormal(localCoord);
+    }
+
+    float mask = clamp(0.5 - d, 0.0, 1.0);
+    if (mask <= 0.001) {
+        return half4(0.0);
+    }
+
+    float innerDist = max(0.0, -d);
+    float u = 1.0 - clamp(innerDist / max(1.0, uBevelWidth), 0.0, 1.0);
+    float curve = 1.0 - sqrt(max(0.0, 1.0 - u * u));
+
+    float2 offset = -normal * (curve * uRefractionAmount);
+    float2 maxCoord = uGroupSize + float2(uPadding * 2.0) - float2(0.5);
+
+    half3 col;
+    if (uChromaticAberration > 0.005 && u > 0.02) {
+        float disp = uChromaticAberration * 0.22 * curve;
+        col = half3(
+            backdrop.eval(clamp(fragCoord + offset * (1.0 + disp), float2(0.5), maxCoord)).r,
+            backdrop.eval(clamp(fragCoord + offset, float2(0.5), maxCoord)).g,
+            backdrop.eval(clamp(fragCoord + offset * (1.0 - disp), float2(0.5), maxCoord)).b
+        );
+    } else {
+        col = backdrop.eval(clamp(fragCoord + offset, float2(0.5), maxCoord)).rgb;
+    }
+
+    float luma = dot(float3(col), float3(0.2126, 0.7152, 0.0722));
+    col = half3(clamp(mix(float3(luma), float3(col), uVibrancy), 0.0, 1.0));
+    col = mix(col, half3(uTintColor.rgb), half(uTintColor.a));
+
+    float2 lightDir = safeNormalize(uLightDir);
+    float key = pow(max(0.0, dot(normal, lightDir)), 2.4);
+    float opp = pow(max(0.0, dot(normal, -lightDir)), 3.2) * 0.50;
+    float rim = smoothstep(2.0, 0.25, innerDist);
+    float sheen = smoothstep(uBevelWidth * 0.42, 0.0, innerDist) * pow(u, 2.8);
+    float spec = (rim * (key + opp + mix(0.22, 0.12, uDarkMode)) * 0.75 + sheen * key * 0.24) * uSpecularIntensity;
+
+    half3 outCol = clamp(col + half3(spec), 0.0, 1.0);
+    return half4(outCol * half(mask), half(mask));
+}

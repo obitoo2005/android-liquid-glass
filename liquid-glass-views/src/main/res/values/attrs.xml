@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="LiquidGlassFrameLayout">
+        <attr name="lgCornerRadius" format="dimension" />
+        <attr name="lgBevelWidth" format="dimension" />
+        <attr name="lgRefractionAmount" format="dimension" />
+        <attr name="lgBlurRadius" format="dimension" />
+        <attr name="lgGlassThickness" format="float" />
+        <attr name="lgChromaticAberration" format="float" />
+        <attr name="lgSpecularIntensity" format="float" />
+        <attr name="lgTintColor" format="color" />
+        <attr name="lgPreset" format="enum">
+            <enum name="regular" value="0" />
+            <enum name="clear" value="1" />
+            <enum name="droplet" value="2" />
+            <enum name="regularDark" value="3" />
+        </attr>
+    </declare-styleable>
+</resources>
