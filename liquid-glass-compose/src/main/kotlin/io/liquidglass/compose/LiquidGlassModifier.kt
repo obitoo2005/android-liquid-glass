@@ -180,12 +180,23 @@ fun Modifier.liquidGlass(
             val offsetX = surfaceRootPos.x - backdrop.rootOffset.x
             val offsetY = surfaceRootPos.y - backdrop.rootOffset.y
 
+            // Guard against cyclic RenderNode graphs (which cause native libhwui SIGSEGV stack overflow)
+            if (backdrop.isRecording) {
+                io.liquidglass.core.LiquidGlassDiagnostics.recordError(
+                    "CycleGuard",
+                    "Skipped recursive backdrop sample: place Modifier.liquidGlassBackdrop() on a sibling layer, not an ancestor of glass surfaces.",
+                )
+                drawContent()
+                return@drawWithContent
+            }
+
             // 2. Optical GPU rendering pass
+            val useAgsl = controller.isAgslAvailable()
             if (tier != LiquidGlassTier.LEGACY_FROST && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val paddingPx = ceil(controller.computePaddingPx(effectiveStyle, density))
 
                 // For arbitrary Compose Shapes/Paths, lazily generate & cache an EDT SDF texture
-                val sdfTexture = if (!isAnalyticalRounded && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val sdfTexture = if (!isAnalyticalRounded && useAgsl) {
                     val key = (shape.hashCode() * 31 + size.width.toInt()) * 31 + size.height.toInt()
                     if (key != cachedSdfKey || cachedSdfTexture == null) {
                         val gen = sdfGenerator.generate(
@@ -229,17 +240,18 @@ fun Modifier.liquidGlass(
                 }
                 sampledLayer.renderEffect = renderEffect?.asComposeRenderEffect()
 
+                val isFallbackBlur = !useAgsl || tier == LiquidGlassTier.HARDWARE_BLUR
                 clipPath(cachedPath) {
                     // Draw shifted back by -paddingPx so logical glass area aligns 1:1 with surface bounds
                     translate(left = -paddingPx, top = -paddingPx) {
                         drawLayer(sampledLayer)
                     }
-                    if (tier == LiquidGlassTier.HARDWARE_BLUR) {
+                    if (isFallbackBlur) {
                         drawRect(color = Color(effectiveStyle.tintColor))
                     }
                 }
 
-                if (tier == LiquidGlassTier.HARDWARE_BLUR) {
+                if (isFallbackBlur) {
                     drawIntoCanvas { canvas ->
                         shadowPainter.drawFallbackRim(
                             canvas = canvas.nativeCanvas,

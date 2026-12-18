@@ -25,6 +25,7 @@ import io.liquidglass.compose.rememberLiquidGlassBackdrop
 import io.liquidglass.core.LiquidGlassStyle
 import io.liquidglass.sample.ui.AppleReferenceValidationScreen
 import io.liquidglass.sample.ui.DemoGalleryScreen
+import io.liquidglass.sample.ui.DiagnosticsScreen
 import io.liquidglass.sample.ui.PlaygroundScreen
 
 class MainActivity : ComponentActivity() {
@@ -51,12 +52,13 @@ class MainActivity : ComponentActivity() {
                             )
                             1 -> DemoGalleryScreen(isDark = isDark)
                             2 -> PlaygroundScreen(isDark = isDark)
+                            3 -> DiagnosticsScreen(isDark = isDark)
                         }
                     }
 
                     LiquidGlassTabBar(
                         backdrop = backdrop,
-                        items = listOf("Reference", "Gallery", "Playground"),
+                        items = listOf("Reference", "Gallery", "Play", "Diag"),
                         selectedIndex = selectedTab,
                         onSelect = { selectedTab = it },
                         style = if (isDark) LiquidGlassStyle.RegularDark else LiquidGlassStyle.Regular,

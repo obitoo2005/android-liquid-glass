@@ -101,13 +101,13 @@ fun AppleReferenceValidationScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(340.dp)
-                .liquidGlassBackdrop(gridBackdrop),
+                .height(340.dp),
         ) {
-            // Crisp calibrated grid background to make meniscus refraction immediately visible
+            // Crisp calibrated grid background recorded on a SIBLING layer (no cyclic RenderNode)
             Canvas(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
+                    .liquidGlassBackdrop(gridBackdrop)
                     .background(if (isDark) Color(0xFF181C24) else Color(0xFFF3F4F7))
             ) {
                 val step = 28.dp.toPx()
@@ -209,19 +209,24 @@ fun AppleReferenceValidationScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(270.dp)
-                .liquidGlassBackdrop(dialogBackdrop)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color(0xFFE6ECF5),
-                            Color(0xFFDDE3EF),
-                            Color(0xFFCED8EA),
-                        )
-                    )
-                ),
+                .height(270.dp),
             contentAlignment = Alignment.Center,
         ) {
+            // Sibling background layer recorded cleanly without including the dialog/buttons
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .liquidGlassBackdrop(dialogBackdrop)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color(0xFFE6ECF5),
+                                Color(0xFFDDE3EF),
+                                Color(0xFFCED8EA),
+                            )
+                        )
+                    ),
+            )
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),

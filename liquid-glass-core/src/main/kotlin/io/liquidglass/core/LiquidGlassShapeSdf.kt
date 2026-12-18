@@ -123,7 +123,7 @@ class LiquidGlassShapeSdf {
 
         val shader = BitmapShader(sdfBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            shader.filterMode = BitmapShader.FILTER_MODE_LINEAR
+            LiquidGlassAgslBackend.enableLinearFilter(shader)
         }
         scaleMatrix.reset()
         scaleMatrix.setScale(

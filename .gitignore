@@ -12,3 +12,5 @@
 *.jks
 build-artifacts/
 build-logs/
+repro-crash-logs-api31/
+emulator-results/

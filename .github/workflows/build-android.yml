@@ -1,4 +1,4 @@
-name: Build Android Liquid Glass
+name: Build & Test Android Liquid Glass
 
 on:
   push:
@@ -54,7 +54,7 @@ jobs:
         run: |
           mkdir -p build-logs build-artifacts
 
-      - name: Check Gradle dependencies and tasks
+      - name: Check Gradle version
         run: |
           set -euo pipefail
           ./gradlew --version 2>&1 | tee build-logs/gradle-version.log
@@ -130,4 +130,100 @@ jobs:
           path: |
             build-logs/**
             **/build/outputs/logs/**
+          if-no-files-found: warn
+
+  emulator-test:
+    name: Emulator Startup Test (API ${{ matrix.api-level }})
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [31, 32, 33, 35]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Download liquid-glass-demo.apk
+        uses: actions/download-artifact@v4
+        with:
+          name: liquid-glass-demo.apk
+          path: test-apk
+
+      - name: Run startup & navigation smoke test on API ${{ matrix.api-level }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            set -euo pipefail
+            mkdir -p emulator-results
+            API=${{ matrix.api-level }}
+            adb logcat -c
+            adb install -r test-apk/liquid-glass-demo.apk
+            adb shell am start -W -n io.liquidglass.sample/.MainActivity
+            sleep 6
+
+            PID1=$(adb shell pidof io.liquidglass.sample | tr -d '\r' || true)
+            echo "API $API PID after launch (6s): ${PID1:-DEAD}"
+            adb exec-out screencap -p > "emulator-results/reference-api${API}.png" || true
+
+            # Determine screen dimensions to tap each tab cleanly (Reference, Gallery, Play, Diag)
+            WMSIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -n 1)
+            W=$(echo "$WMSIZE" | cut -dx -f1)
+            H=$(echo "$WMSIZE" | cut -dx -f2)
+            Y=$(( H * 93 / 100 ))
+
+            # Tap Gallery tab
+            adb shell input tap $(( W * 38 / 100 )) "$Y"
+            sleep 4
+            adb exec-out screencap -p > "emulator-results/gallery-api${API}.png" || true
+
+            # Tap Play tab
+            adb shell input tap $(( W * 62 / 100 )) "$Y"
+            sleep 4
+            adb exec-out screencap -p > "emulator-results/playground-api${API}.png" || true
+
+            # Tap Diag tab
+            adb shell input tap $(( W * 83 / 100 )) "$Y"
+            sleep 5
+            adb exec-out screencap -p > "emulator-results/diagnostics-api${API}.png" || true
+
+            PID2=$(adb shell pidof io.liquidglass.sample | tr -d '\r' || true)
+            echo "API $API PID after tab navigation: ${PID2:-DEAD}"
+
+            adb logcat -d -v threadtime > "emulator-results/logcat-api${API}.txt"
+            adb logcat -d -b crash -v threadtime > "emulator-results/crash-api${API}.txt" || true
+
+            echo "=== CRASH BUFFER (API $API) ==="
+            cat "emulator-results/crash-api${API}.txt" || true
+
+            if [ -z "$PID1" ] || [ -z "$PID2" ]; then
+              echo "FAIL: io.liquidglass.sample is NOT running on API $API!"
+              exit 1
+            fi
+            if grep -q "io.liquidglass.sample" "emulator-results/crash-api${API}.txt"; then
+              echo "FAIL: Crash buffer contains fatal crash for io.liquidglass.sample on API $API!"
+              exit 1
+            fi
+            echo "PASS: io.liquidglass.sample launched and stayed alive across all 4 tabs on API $API (PID=$PID2)"
+
+      - name: Upload emulator test artifacts (API ${{ matrix.api-level }})
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-results-api${{ matrix.api-level }}
+          path: emulator-results/**
           if-no-files-found: warn

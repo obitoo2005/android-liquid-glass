@@ -83,13 +83,13 @@ fun PlaygroundScreen(isDark: Boolean) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp)
-                .liquidGlassBackdrop(backdrop),
+                .height(220.dp),
             contentAlignment = Alignment.Center,
         ) {
             Canvas(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
+                    .liquidGlassBackdrop(backdrop)
                     .background(
                         Brush.horizontalGradient(
                             listOf(Color(0xFF007AFF), Color(0xFFAF52DE), Color(0xFFFF2D55), Color(0xFFFFCC00), Color(0xFF34C759))

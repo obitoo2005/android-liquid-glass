@@ -33,9 +33,22 @@ Reusable per-surface GPU controller caching compiled `RuntimeShader` instances:
 
 ### `LiquidGlassCapabilities`
 - `detectTier(sdkInt): LiquidGlassTier`
+- `selectBackend(sdkInt, agslAvailable, glesAvailable, glesIsEs30, forceGles): LiquidGlassBackend`
 - `supportsFullAgsl(sdkInt): Boolean`
 - `isReduceMotionEnabled(context): Boolean`
 - `isHighContrastPreferred(context): Boolean`
+
+### `LiquidGlassDiagnostics`
+Thread-safe runtime diagnostics singleton tracking device info, GPU renderer/vendor, OpenGL ES version, active backend (`AGSL`, `OPEN_GL_ES_3`, `OPEN_GL_ES_2`, `HARDWARE_BLUR`, `LEGACY_FROST`), shader compilation status, FPS, backdrop uploads, active GLES surfaces, and recent initialization errors:
+- `snapshot(): LiquidGlassDiagnosticsSnapshot`
+- `forceGlesBackend: Boolean` — test override to run OpenGL ES on API 33+ devices
+- `addListener(...)` / `removeListener(...)` / `clearErrors()`
+
+### `io.liquidglass.core.gles`
+- `LiquidGlassEglContext` — shared `EGL14` context manager (ES 3.0 with ES 2.0 fallback).
+- `LiquidGlassGlesRenderer` — GLSL shader compiler/linker, 2-pass separable Gaussian blur FBO, single & group optical renderer.
+- `LiquidGlassGlesEngine` — singleton GL thread + shared backdrop texture manager.
+- `LiquidGlassGlesTextureView` — lightweight `TextureView` hosting an attached `EGLSurface`.
 
 ## `io.liquidglass.compose`
 
